@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Search, Target, TrendingUp, AlertCircle, FileText, CheckCircle } from 'lucide-react';
-import { Card } from '../ui/Card';
+import { Upload, Search, Target, AlertCircle, CheckCircle, TrendingUp, Info } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Progress } from '../ui/Progress';
 import axios from 'axios';
 import { useAnalysis } from '../../context/AnalysisContext';
 import AnalysisLoader from '../ui/AnalysisLoader';
-import { useNavigate } from 'react-router-dom';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 const API_BASE_URL = 'http://localhost:8000';
 
@@ -16,19 +18,31 @@ export default function StudentDashboard() {
   const [targetRole, setTargetRole] = useState(analysisData?.targetRole || 'Software Engineer');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  
-  // Calculate dynamic metrics if data exists
+
+  // Extract metrics safely
   const readiness = analysisData ? Math.round(analysisData.gap_analysis?.readiness_score || 0) : 0;
   const missingSkills = analysisData?.gap_analysis?.missing_skills || [];
   const missingCount = missingSkills.length;
   const coveredSkills = analysisData?.gap_analysis?.covered_skills || [];
   const coveredCount = coveredSkills.length;
-  
-  // Extract top 5 trending from actual jobs
+
   const allTrendingKeys = analysisData ? Object.keys(analysisData.gap_analysis?.skill_demand || {}) : [];
   const trendingSkills = allTrendingKeys
     .sort((a, b) => analysisData.gap_analysis.skill_demand[b].demand_score - analysisData.gap_analysis.skill_demand[a].demand_score)
     .slice(0, 5);
+
+  const top3Trending = trendingSkills.slice(0, 3);
+  
+  // Recharts data format
+  const barChartData = trendingSkills.map(skill => ({
+    name: skill,
+    Demand: (analysisData.gap_analysis.skill_demand[skill].demand_score * 10).toFixed(1)
+  }));
+
+  const pieData = [
+    { name: 'Covered', value: readiness, color: '#22C55E' },
+    { name: 'Missing', value: 100 - readiness, color: '#1F2937' }
+  ];
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -46,7 +60,6 @@ export default function StudentDashboard() {
     setError('');
 
     try {
-      // 1. Upload
       if (file) {
         const formData = new FormData();
         formData.append('file', file);
@@ -55,12 +68,10 @@ export default function StudentDashboard() {
         });
       }
 
-      // 2. Analyze
       const analysisForm = new FormData();
       analysisForm.append('query', targetRole);
       const result = await axios.post(`${API_BASE_URL}/analyze`, analysisForm);
       
-      // Save to global persistent context
       setAnalysisData({
         ...result.data,
         targetRole: targetRole,
@@ -76,171 +87,226 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400">
-            Upload & Analyze
-          </h1>
-          <p className="text-slate-400 mt-2">See how your current skills map to {targetRole} roles.</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Upload Area */}
-        <Card className="lg:col-span-2 p-8 border-blue-500/20 shadow-lg shadow-blue-500/5">
-          <div className="space-y-6">
-            <h2 className="text-xl font-semibold flex items-center gap-2 text-white">
-              <FileText className="text-blue-400" /> Syllabus Configuration
-            </h2>
-            
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="flex-1">
-                <label className="block text-sm font-medium text-slate-400 mb-2">Curriculum Document (PDF/TXT)</label>
-                <div className={`border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer transition-colors h-14 ${file ? 'border-green-500/50 bg-green-500/5' : 'border-slate-700 bg-slate-900/50 hover:border-blue-500/50'}`}>
-                  <label className="text-sm font-medium cursor-pointer w-full text-center flex items-center justify-center gap-2">
-                    {file ? (
-                      <><CheckCircle className="w-4 h-4 text-green-400"/> <span className="text-green-400 truncate max-w-[200px]">{file.name}</span></>
-                    ) : (
-                      <><Upload className="w-4 h-4 text-blue-400"/> <span className="text-blue-400">Choose File</span></>
-                    )}
-                    <input type="file" className="hidden" onChange={handleFileChange} accept=".pdf,.txt" disabled={loading} />
-                  </label>
-                </div>
-              </div>
-              <div className="flex-1">
-                <label className="block text-sm font-medium text-slate-400 mb-2">Target Industry Role</label>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
-                  <input
-                    type="text"
-                    disabled={loading}
-                    value={targetRole}
-                    onChange={(e) => setTargetRole(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white focus:ring-2 focus:ring-blue-500 outline-none h-14 transition-all focus:border-blue-500"
-                    placeholder="e.g. Data Scientist"
-                  />
-                </div>
+      {/* SECTION 1: INPUT CARD */}
+      <Card>
+        <CardContent className="p-8">
+          <div className="flex flex-col md:flex-row gap-6">
+            <div className="flex-1">
+              <label className="block text-sm font-semibold text-gray-300 mb-2">Upload Syllabus (PDF/TXT)</label>
+              <div 
+                className={`border-2 border-dashed rounded-xl h-16 flex flex-col items-center justify-center cursor-pointer transition-colors
+                  ${file ? 'border-indigo-500/50 bg-indigo-500/5' : 'border-gray-700 bg-gray-900/50 hover:border-gray-500'}`}
+              >
+                <label className="text-sm font-medium cursor-pointer w-full text-center flex items-center justify-center gap-2 h-full">
+                  {file ? (
+                    <><CheckCircle className="w-5 h-5 text-indigo-400"/> <span className="text-indigo-400">{file.name}</span></>
+                  ) : (
+                    <><Upload className="w-5 h-5 text-gray-400"/> <span className="text-gray-400">Drag & drop or browse</span></>
+                  )}
+                  <input type="file" className="hidden" onChange={handleFileChange} accept=".pdf,.txt" disabled={loading} />
+                </label>
               </div>
             </div>
-
-            {error && (
-              <motion.div initial={{ opacity:0, y:-10 }} animate={{ opacity:1, y:0 }} className="text-red-400 text-sm bg-red-900/20 p-4 rounded-xl border border-red-900/50 flex items-start gap-2">
-                <AlertCircle className="w-5 h-5 shrink-0" />
-                <p>{error}</p>
-              </motion.div>
-            )}
-
-            <div className="pt-2">
-              <Button onClick={handleAnalyze} disabled={loading || (!file && !analysisData)} className="w-full py-4 text-lg font-bold tracking-wide">
-                Analyze Curriculum Gap
+            
+            <div className="flex-1">
+              <label className="block text-sm font-semibold text-gray-300 mb-2">Target Role</label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                <input
+                  type="text"
+                  disabled={loading}
+                  value={targetRole}
+                  onChange={(e) => setTargetRole(e.target.value)}
+                  className="w-full bg-gray-900 border border-gray-700 rounded-xl py-3 pl-10 pr-4 text-white focus:ring-1 focus:ring-indigo-500 outline-none h-16 transition-all"
+                  placeholder="e.g. Data Scientist"
+                />
+              </div>
+            </div>
+            
+            <div className="flex items-end">
+              <Button size="lg" onClick={handleAnalyze} disabled={loading || (!file && !analysisData)} className="h-16 px-8 text-md font-bold w-full md:w-auto">
+                Analyze
               </Button>
             </div>
           </div>
-        </Card>
-
-        {/* Side Stats - Dynamic if data exists, empty state otherwise */}
-        <div className="space-y-6">
-          <Card className="p-6 relative overflow-hidden group">
-            <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="flex items-center justify-between relative z-10">
-              <div>
-                <p className="text-slate-400 text-sm font-medium">Readiness Score</p>
-                <p className="text-4xl font-bold text-white mt-1">
-                  {analysisData ? <span className="text-green-400">{readiness}%</span> : <span className="text-slate-600">--</span>}
-                </p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-slate-800/50 border border-slate-700 flex items-center justify-center">
-                <Target className={`${analysisData ? 'text-green-400' : 'text-slate-500'} w-6 h-6`} />
-              </div>
+          {error && (
+            <div className="mt-4 text-red-400 text-sm bg-red-500/10 p-4 rounded-lg border border-red-500/20 flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <p>{error}</p>
             </div>
-            {analysisData && (
-              <div className="w-full bg-slate-800 h-1.5 mt-4 rounded-full overflow-hidden">
-                <motion.div initial={{ width: 0 }} animate={{ width: `${readiness}%` }} className="h-full bg-green-500" />
-              </div>
-            )}
-          </Card>
+          )}
+        </CardContent>
+      </Card>
 
-          <div className="grid grid-cols-2 gap-4">
-            <Card className="p-4 text-center">
-              <p className="text-slate-400 text-xs font-medium uppercase tracking-wider mb-1">Missing</p>
-              <p className="text-3xl font-bold text-red-400">{analysisData ? missingCount : '--'}</p>
-            </Card>
-            <Card className="p-4 text-center">
-              <p className="text-slate-400 text-xs font-medium uppercase tracking-wider mb-1">Covered</p>
-              <p className="text-3xl font-bold text-blue-400">{analysisData ? coveredCount : '--'}</p>
-            </Card>
-          </div>
-        </div>
-      </div>
-
-      {/* Loading State Overlay / Area */}
+      {/* SECTION 2: LOADING STATE */}
       <AnimatePresence mode="wait">
         {loading && (
-          <motion.div 
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="w-full pt-8 overflow-hidden"
-          >
-            <Card className="p-12 border-blue-500/30 bg-blue-950/10">
-               <AnalysisLoader message={`Cross-referencing syllabus against live ${targetRole} job market postings...`} />
-            </Card>
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+             <Card className="p-12 border-indigo-500/30 bg-indigo-500/5">
+                <div className="flex flex-col items-center text-center">
+                  <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4" />
+                  <p className="text-indigo-400 font-medium text-lg">Analyzing curriculum vs real-time job trends...</p>
+                </div>
+             </Card>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Results Display Area (Persistent after load) */}
+      {/* SECTION 3: RESULTS */}
       <AnimatePresence>
         {!loading && analysisData && (
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="pt-8 space-y-6"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-px bg-slate-800 flex-1" />
-              <h2 className="text-sm font-bold text-slate-400 tracking-widest uppercase">Analysis Results</h2>
-              <div className="h-px bg-slate-800 flex-1" />
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-8">
+            
+            {/* SECTION 4: METRICS CARDS */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <Card>
+                <CardContent className="p-6">
+                  <p className="text-sm font-medium text-gray-400 mb-1">Readiness Score</p>
+                  <div className="flex items-end justify-between mb-4">
+                    <span className="text-4xl font-bold tracking-tight text-white">{readiness}%</span>
+                    <Target className="w-6 h-6 text-indigo-400" />
+                  </div>
+                  <Progress value={readiness} className="h-2" indicatorColor="bg-indigo-500" />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="p-6">
+                  <p className="text-sm font-medium text-gray-400 mb-1">Missing Skills</p>
+                  <div className="flex items-end justify-between">
+                    <span className="text-4xl font-bold tracking-tight text-red-500">{missingCount}</span>
+                    <AlertCircle className="w-6 h-6 text-red-500/50" />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="p-6">
+                  <p className="text-sm font-medium text-gray-400 mb-1">Covered Skills</p>
+                  <div className="flex items-end justify-between">
+                    <span className="text-4xl font-bold tracking-tight text-green-500">{coveredCount}</span>
+                    <CheckCircle className="w-6 h-6 text-green-500/50" />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="p-6">
+                  <p className="text-sm font-medium text-gray-400 mb-2">Trending Need</p>
+                  <div className="space-y-1">
+                    {top3Trending.map((t, idx) => (
+                      <div key={idx} className="flex justify-between items-center text-sm">
+                        <span className="text-gray-300 truncate max-w-[120px]">{t}</span>
+                        <Badge variant="outline" className="text-[10px] py-0 border-indigo-500/30 text-indigo-300">#{idx+1}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card className="p-6 border-red-900/30 bg-gradient-to-br from-red-950/20 to-transparent">
-                <div className="flex items-center gap-2 mb-4">
-                   <AlertCircle className="text-red-400 w-5 h-5" />
-                   <h3 className="font-semibold text-white">Top Missing Skills</h3>
-                </div>
-                <div className="space-y-3">
-                  {missingSkills.slice(0, 5).map((skill, idx) => (
-                    <div key={idx} className="flex justify-between items-center bg-slate-900/50 p-3 rounded-lg border border-slate-800">
-                      <span className="font-medium text-slate-200">{skill.skill}</span>
-                      <span className="text-xs font-mono text-red-400 bg-red-400/10 px-2 py-1 rounded">Score: {skill.demand_score.toFixed(1)}</span>
-                    </div>
-                  ))}
-                  {missingSkills.length === 0 && <p className="text-slate-500 text-sm">No missing skills detected based on the current threshold.</p>}
-                </div>
-              </Card>
-
-              <Card className="p-6 border-blue-900/30 bg-gradient-to-br from-blue-950/20 to-transparent">
-                 <div className="flex items-center gap-2 mb-4">
-                   <TrendingUp className="text-blue-400 w-5 h-5" />
-                   <h3 className="font-semibold text-white">Trending in {targetRole}</h3>
-                </div>
-                <div className="space-y-3">
-                  {trendingSkills.map((skillKey, idx) => (
-                    <div key={idx} className="flex justify-between items-center bg-slate-900/50 p-3 rounded-lg border border-slate-800">
-                      <span className="font-medium text-slate-200">{skillKey}</span>
-                      <div className="flex items-center gap-2">
-                        {missingSkills.some(m => m.skill === skillKey) ? (
-                           <span className="w-2 h-2 rounded-full bg-red-500" title="Missing from Syllabus" />
-                        ) : (
-                           <span className="w-2 h-2 rounded-full bg-green-500" title="Covered in Syllabus" />
-                        )}
-                        <span className="text-xs font-mono text-blue-400 bg-blue-400/10 px-2 py-1 rounded">#{idx + 1}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* SECTION 7: CHARTS (Bar + Pie) */}
+              <div className="lg:col-span-2 space-y-6">
+                
+                {/* Visual Ranked Trending Cards (SECTION 6) */}
+                <Card className="bg-gradient-to-br from-indigo-500/10 to-transparent border-indigo-500/20">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                       <TrendingUp className="w-5 h-5 text-indigo-400" />
+                       High Demand Trending Skills
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-3 gap-4">
+                    {top3Trending.map((skill, i) => (
+                      <div key={i} className="bg-gray-900 border border-gray-800 p-4 rounded-xl flex items-center justify-between">
+                        <div>
+                          <p className="text-lg font-bold text-white mb-1">#{i + 1}</p>
+                          <p className="text-sm font-medium text-gray-300">{skill}</p>
+                        </div>
+                        <div className="flex bg-indigo-500/20 px-2 py-1 rounded text-xs font-bold text-indigo-400">
+                          {i === 0 ? 'High' : i === 1 ? 'High' : 'Med'}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <div className="grid grid-cols-2 gap-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-sm text-gray-400">Skill Demand Index</CardTitle>
+                    </CardHeader>
+                    <CardContent className="h-64">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={barChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                          <XAxis dataKey="name" tick={{fill: '#9CA3AF', fontSize: 12}} axisLine={false} tickLine={false} />
+                          <YAxis tick={{fill: '#9CA3AF', fontSize: 12}} axisLine={false} tickLine={false} />
+                          <Tooltip cursor={{fill: '#1F2937'}} contentStyle={{backgroundColor: '#111827', borderColor: '#374151', color: '#fff'}} />
+                          <Bar dataKey="Demand" fill="#6366F1" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-sm text-gray-400">Total Preparedness</CardTitle>
+                    </CardHeader>
+                    <CardContent className="h-64 relative flex items-center justify-center">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={pieData} innerRadius={60} outerRadius={80} paddingAngle={2} dataKey="value" stroke="none">
+                            {pieData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                        <span className="text-3xl font-bold text-white">{readiness}%</span>
+                        <span className="text-xs font-semibold text-green-500">READY</span>
+                      </div>
+                    </CardContent>
+                  </Card>
                 </div>
-              </Card>
+              </div>
+
+              {/* Side Panels */}
+              <div className="space-y-6">
+                {/* SECTION 5: SKILL TAGS */}
+                <Card>
+                 <CardHeader>
+                    <CardTitle className="text-sm text-gray-400">Curriculum Skill Coverage</CardTitle>
+                 </CardHeader>
+                 <CardContent className="flex flex-wrap gap-2">
+                   {coveredSkills.map(s => <Badge key={s} variant="success">{s}</Badge>)}
+                   {missingSkills.map(m => <Badge key={m.skill} variant="error">{m.skill}</Badge>)}
+                 </CardContent>
+                </Card>
+
+                {/* SECTION 8: GAP EXPLANATION CARDS */}
+                <Card className="border-red-900/30">
+                  <CardHeader>
+                    <CardTitle className="text-sm text-red-400 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4" /> Crucial Gaps Active
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {missingSkills.slice(0, 4).map((m, i) => (
+                      <div key={i} className="bg-gray-900/50 p-3 rounded-lg border border-red-900/20">
+                        <p className="font-semibold text-gray-200 text-sm mb-1">{m.skill}</p>
+                        <p className="text-xs text-gray-400 flex items-center gap-1">
+                          <Info className="w-3 h-3 text-red-500" />
+                          Appears in {Math.round(m.demand_score * 20)}% of recent jobs but missing.
+                        </p>
+                      </div>
+                    ))}
+                    {missingSkills.length === 0 && <p className="text-sm text-gray-500">No critical gaps found!</p>}
+                  </CardContent>
+                </Card>
+              </div>
+
             </div>
           </motion.div>
         )}
