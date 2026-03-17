@@ -1,0 +1,20 @@
+Course: Introduction to Software Engineering
+Level: Undergraduate
+
+Description:
+This course covers the fundamentals of software development. Students will learn how to design, build, and test software systems.
+
+Topics Covered:
+- Object-Oriented Programming
+- Java
+- Python
+- Data Structures
+- Algorithms
+- Relational Databases and SQL
+- Basic Web Development (HTML, CSS, JavaScript)
+- Git fundamentals
+
+Grading:
+Assignments: 50%
+Midterm: 20%
+Final Project: 30%
